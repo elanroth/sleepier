@@ -36,6 +36,7 @@ self.addEventListener('fetch', (event) => {
     const saved = (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' ? await cache.match('./') : undefined);
     if (!saved) return fresh;                // nothing saved yet: the network is the only source
     const patience = new Promise((resolve) => setTimeout(() => resolve(saved), PATIENCE_MS));
-    return Promise.race([fresh.catch(() => saved), patience]);
+    // An error page from the server (a deploy half way through, say) is no better than no answer.
+    return Promise.race([fresh.then((res) => (res.ok ? res : saved), () => saved), patience]);
   })());
 });

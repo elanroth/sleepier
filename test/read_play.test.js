@@ -39,7 +39,7 @@ expect('two games give a combined table', /All 2 games together/.test(R.report(E
 }
 
 // 2. a game played by the ladder, single-cell cages left until last, as a sweep of the grid would
-for (const [n, diff, seed] of [[6, 'medium', 11], [7, 'hard', 12], [5, 'easy', 13]]) {
+for (const [n, diff, seed] of [[6, 'medium', 11], [7, 'hard', 12], [6, 'hardest', 14], [5, 'easy', 13]]) {
   const p = E.generate({ n, diff, seed }), vals = new Array(n * n).fill(0), cache = new Map(), log = [];
   const singles = new Set(p.cages.filter(c => c.cells.length === 1).map(c => c.cells[0]));
   let t = 0, written = 0, shown = 0;

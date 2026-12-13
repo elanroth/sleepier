@@ -23,9 +23,26 @@ Safari and choose Share, then Add to Home Screen: it then runs full screen and o
 
 The engine builds a random Latin square, cuts it into cages, writes a clue for each cage,
 and keeps the result only when a solver proves the solution is the only one. Sizes run
-from 3x3 to 9x9. Difficulty changes the cage sizes, the mix of signs, the number of
-single-cell givens, and which of several valid candidates is kept: the lowest-rated for
-the two easy levels, the middle one for medium, the highest-rated for hard.
+from 3x3 to 9x9. There are five levels: easiest, easy, medium, hard and hardest. The level
+changes the cage sizes, the mix of signs, the number of single-cell givens, and which of
+several valid candidates is kept:
+
+| Level | Which candidate is kept |
+| --- | --- |
+| easiest, easy | The lowest-rated. |
+| medium | The middle one of those that solving steps alone finish (no `o`). |
+| hard | The highest-rated of those that steps alone finish. |
+| hardest | The highest-rated that reasoning can finish at all; these usually need a proof. |
+
+There were four levels until December 2026. What was called hard is now hardest, and hard
+is new. Best times, the saved setting and a game in progress are moved across on first
+load. A play record made since carries `scale: 5`; one without it uses the old names, so
+its `hard` is today's hardest.
+
+The candidates are made within a time budget, 1.5 s for most boards and 4 s for hard and
+hardest at 8x8 and 9x9, where each candidate takes a good part of a second. Past the
+budget the pool stops growing as soon as it holds a board of the right kind, and at twice
+the budget it stops regardless.
 
 The rating (`rate` in the engine) is measured on the same ladder of solving steps that the
 hints and the Your play sheet use (`steps`). It solves the puzzle one digit at a time, each
@@ -44,7 +61,12 @@ digit by the easiest step that has anything to place, and reports the hardest st
 | `o` | No step places a digit: a candidate has to be proved wrong by contradiction. |
 
 A puzzle that even proofs do not finish within the rating's effort cap is marked `search`;
-Hard avoids those when it can.
+hardest avoids those when it can.
+
+Where no step places a digit, a hint tests a guess instead (`prove` in the engine): it
+takes a cell with two or three candidates, follows each wrong one through the single
+digits it forces until something breaks, and says what broke. Only when no cell is settled
+that way does a hint hand over a digit unexplained.
 
 The score adds up the work. A digit costs its step's weight divided by how many cells that
 step could fill at that moment, each proof costs a fixed amount plus its length, and the

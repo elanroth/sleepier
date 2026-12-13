@@ -91,8 +91,10 @@ const referenceCount = (function () {
 
 const runs = +process.argv[3] || 12;
 let failures = 0;
-for (const diff of ['easiest', 'easy', 'medium', 'hard']) {
+let proofsAsked = 0, proofsFound = 0;
+for (const diff of E.LEVELS) {
   for (let n = 3; n <= 9; n++) {
+    let notSteps = 0;
     let ms = 0, maxMs = 0, score = 0, singles = 0, cagesTot = 0, tries = 0, big = 0, maxTarget = 0;
     const levels = {};
     const ops = { '': 0, '+': 0, '-': 0, '*': 0, '/': 0 };
@@ -141,6 +143,16 @@ for (const diff of ['easiest', 'easy', 'medium', 'hard']) {
             if (p.solution[mv.i] !== mv.v || vals[mv.i]) { failures++; console.log('LADDER WRONG', diff, n, k, lv, mv); }
             if (E.stepFor(st, mv.i, mv.v) === 'o') { failures++; console.log('STEPFOR MISSES', diff, n, k, lv); }
           }
+          // 2d. where the ladder is stuck, a proof by contradiction, when one is found, names the solution's digit
+          if (st.level === 'o') {
+            const pf = E.prove(n, p.cages, vals, cache, st.chain || st.cand);
+            proofsAsked++;
+            if (pf) {
+              proofsFound++;
+              if (vals[pf.i] || p.solution[pf.i] !== pf.v) { failures++; console.log('PROOF WRONG', diff, n, k, pf.i, pf.v); }
+              for (const w of pf.wrong) if (w.v === p.solution[pf.i]) { failures++; console.log('PROOF REFUTES THE SOLUTION', diff, n, k, pf.i, w.v); }
+            }
+          }
           ladder[st.level] = (ladder[st.level] || 0) + 1;
           if (st.level === 'o') ladderStuck = true; else ladderHardest = Math.max(ladderHardest, E.LADDER.indexOf(st.level));
           let i = st.level === 'o' ? vals.indexOf(0) : st.moves[st.level][0].i;
@@ -164,6 +176,9 @@ for (const diff of ['easiest', 'easy', 'medium', 'hard']) {
         for (let i = 0; i < n * n; i++) if (!(r.open[i] & (1 << p.solution[i]))) { failures++; console.log('RATING DROPPED THE SOLUTION', diff, n, k, i); break; }
         if (!p.search) { failures++; console.log('RATING NOT REPEATABLE', diff, n, k, r.level, p.level); }
       }
+      // 4c. the levels mean what they say: medium and hard are finished by steps alone
+      //     whenever the pool held such a board, and a relaxed board is a last resort only
+      if ((diff === 'medium' || diff === 'hard') && p.level === 'o') { notSteps++; }
       if (!(p.score > 0) || !isFinite(p.score)) { failures++; console.log('BAD SCORE', diff, n, k, p.score); }
       // 4b. the rating and the hints speak the same language: solving by the ladder alone
       //     (2c) runs dry exactly when the rating says 'o', and otherwise the hardest step
@@ -171,8 +186,10 @@ for (const diff of ['easiest', 'easy', 'medium', 'hard']) {
       if (ladderStuck !== (r.level === 'o')) { failures++; console.log('RATING AND LADDER DISAGREE ON TRIAL AND ERROR', diff, n, k, r.level); }
       else if (!ladderStuck && E.LADDER[ladderHardest] !== r.level) { failures++; console.log('RATING AND LADDER DISAGREE ON THE HARDEST STEP', diff, n, k, r.level, E.LADDER[ladderHardest]); }
     }
+    if (notSteps > runs / 4) { failures++; console.log('LEVEL NEEDS TRIAL AND ERROR TOO OFTEN', diff, n, notSteps, 'of', runs); }
     console.log(`${diff.padEnd(7)} ${n}x${n}  avg ${(ms / runs).toFixed(0).padStart(5)}ms  max ${String(maxMs).padStart(5)}ms  tries ${(tries / runs).toFixed(1).padStart(5)}  score ${(score / runs).toFixed(1).padStart(6)}  levels ${JSON.stringify(levels)}  cages ${(cagesTot / runs).toFixed(1).padStart(5)}  singles ${(singles / runs).toFixed(1)}  biggest ${big}  maxTarget ${maxTarget}  ops ${JSON.stringify(ops)}  ladder ${JSON.stringify(ladder)}`);
   }
 }
+console.log(`proofs by contradiction: found ${proofsFound} of ${proofsAsked} stuck boards`);
 console.log(failures ? `FAILURES: ${failures}` : 'ALL CHECKS PASSED');
 if (failures) process.exitCode = 1;
