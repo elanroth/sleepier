@@ -113,6 +113,8 @@ svg.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: ro
   background: var(--paper); overflow: hidden; transition: opacity 0.15s;
 }
 .stage.busy .board { opacity: 0.25; }
+/* While the next board is being set, the old one's digits and clues step aside for the words. */
+.stage.busy .val, .stage.busy .notes, .stage.busy .tag { visibility: hidden; }
 .cells { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); grid-template-rows: repeat(var(--n), 1fr); }
 .cell {
   position: relative; min-width: 0; min-height: 0; margin: 0; padding: 0;
@@ -141,7 +143,7 @@ svg.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: ro
 .notes {
   position: absolute; inset: calc(var(--tag) * 1.15 + 3%) 5% 3% 5%;
   display: grid; grid-template-columns: repeat(var(--ncols), 1fr); align-content: space-around; justify-items: center;
-  font-size: clamp(7.5px, calc(var(--cell) * 0.215 * var(--face-k)), 20px); font-weight: 500; line-height: 1; font-variant-numeric: lining-nums;
+  font-size: clamp(6px, calc(var(--cell) * 0.215 * var(--face-k)), 20px); font-weight: 500; line-height: 1; font-variant-numeric: lining-nums;
   color: var(--green); pointer-events: none;
 }
 .notes i { font-style: normal; min-height: 1em; }
@@ -183,18 +185,21 @@ svg.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: ro
 .key:active { transform: scale(1.2); color: var(--purple); }
 .key.spent { opacity: 0.22; }
 .pad.marking .key { color: var(--green); }
-.tools { display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; align-items: center; justify-items: center; min-height: 52px; padding: 0 2px; }
+.tools { display: grid; grid-auto-flow: column; grid-auto-columns: auto; justify-content: space-between; align-items: center; justify-items: center; min-height: 52px; padding: 0 2px; }
 .tool { min-height: 44px; padding: 0 10px; border: 0; background: none; font-family: var(--face); font-size: 1.05rem; color: var(--muted); }
 .tool:active { color: var(--purple); }
 .tool:disabled { opacity: 0.35; cursor: default; }
 .pencil {
   width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
-  background: var(--green-soft); color: var(--green); transition: background 0.15s, color 0.15s;
+  background: none; box-shadow: inset 0 0 0 1.5px var(--green); color: var(--green); transition: background 0.15s, color 0.15s;
 }
+/* Redo is only there while there is something to redo; the row closes up to make room. */
+.tools.six .tool { padding: 0 6px; }
 .pencil svg { width: 21px; height: 21px; }
-.pencil[aria-pressed="true"] { background: var(--green); color: var(--on-green); }
+.pencil[aria-pressed="true"] { background: var(--green); box-shadow: none; color: var(--on-green); }
 /* The eye pulses the wrong digits red, once; nothing stays marked. */
 .eye { width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--muted); }
+.pencil:disabled { opacity: 0.35; cursor: default; }
 .eye svg { width: 23px; height: 23px; }
 .eye:active { color: var(--purple); background: var(--same); }
 .eye:disabled { opacity: 0.35; cursor: default; }
@@ -220,7 +225,7 @@ svg.line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: ro
 .resume b { font-family: var(--face); font-size: 1.15rem; font-weight: 600; }
 .resume small { font-size: 0.85rem; font-variant-numeric: tabular-nums; opacity: 0.8; }
 .home .fine:empty { display: none; }
-.home-links { display: flex; justify-content: center; margin-top: -8px; }
+.home-links { display: flex; justify-content: center; gap: 10px; margin-top: -8px; }
 
 @media (min-width: 560px) and (min-aspect-ratio: 11/10) {
   .play { flex-direction: row; gap: 28px; }
@@ -266,6 +271,7 @@ dialog.sheet::backdrop { background: var(--scrim, rgba(30, 20, 70, 0.3)); }
 .opts label { display: grid; place-items: center; min-height: 46px; border-left: 1px solid var(--rule); font-weight: 500; cursor: pointer; }
 .opts label:first-of-type { border-left: 0; }
 .opts.num label { font-family: var(--face); font-size: 1.25rem; font-variant-numeric: lining-nums; }
+.opts.five label { font-size: 0.93rem; }
 .opts input:checked + label { background: var(--purple); color: var(--on-purple); }
 .opts input:focus-visible + label { outline: 2px solid var(--purple); outline-offset: -3px; }
 .actions { display: flex; gap: 10px; }
@@ -302,6 +308,19 @@ details.how p { max-width: 62ch; margin-bottom: 10px; font-family: var(--face); 
 .face[aria-pressed="true"] { background: var(--same); }
 .face[aria-pressed="true"] .nm { color: var(--purple); font-weight: 600; }
 
+/* ---- the walk-through: one small board, filled in a step at a time ---- */
+.tour-board { align-self: center; display: grid; grid-template-columns: repeat(3, 1fr); width: min(62vw, 240px); aspect-ratio: 1; border: 2px solid var(--wall); border-radius: 2px; }
+.tcell { position: relative; display: grid; place-items: center; border: 0 solid var(--rule); border-right-width: 1px; border-bottom-width: 1px; font-family: var(--face); font-size: 2rem; font-variant-numeric: lining-nums; transition: background 0.2s; }
+.tcell.wr { border-right: 2px solid var(--wall); }
+.tcell.wb { border-bottom: 2px solid var(--wall); }
+.tcell.lc { border-right: 0; }
+.tcell.lr { border-bottom: 0; }
+.tcell.lit { background: var(--same); }
+.tcell.fresh { color: var(--purple); font-weight: 600; }
+.tcell .tag { top: 4px; left: 6px; font-size: 0.8rem; }
+.tour-text { min-height: 7.2em; font-family: var(--face); font-size: 1.05rem; line-height: 1.45; }
+.tour-count { text-align: center; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
 @media (prefers-reduced-motion: reduce) {
   .board.solved .cell { animation: none; }
   .cell.flash { animation: none; background: var(--flash); }
@@ -331,17 +350,18 @@ details.how p { max-width: 62ch; margin-bottom: 10px; font-family: var(--face); 
         </fieldset>
         <fieldset class="seg">
           <legend>Difficulty</legend>
-          <div class="opts">
+          <div class="opts five">
             <input type="radio" name="hdiff" id="hdiffEasiest" value="easiest"><label for="hdiffEasiest">Easiest</label>
             <input type="radio" name="hdiff" id="hdiffEasy" value="easy"><label for="hdiffEasy">Easy</label>
             <input type="radio" name="hdiff" id="hdiffMedium" value="medium"><label for="hdiffMedium">Medium</label>
             <input type="radio" name="hdiff" id="hdiffHard" value="hard"><label for="hdiffHard">Hard</label>
+            <input type="radio" name="hdiff" id="hdiffHardest" value="hardest"><label for="hdiffHardest">Hardest</label>
           </div>
         </fieldset>
         <p class="fine" id="homeNote"></p>
         <button class="btn primary" type="submit" id="homeStart">New puzzle</button>
       </form>
-      <div class="home-links"><button class="tool" id="homeMenuBtn" type="button" aria-haspopup="dialog">settings and how to play</button></div>
+      <div class="home-links"><button class="tool" id="homeTourBtn" type="button" aria-haspopup="dialog">how to play</button><button class="tool" id="homeMenuBtn" type="button" aria-haspopup="dialog">settings</button></div>
     </div>
   </section>
 
@@ -377,13 +397,14 @@ details.how p { max-width: 62ch; margin-bottom: 10px; font-family: var(--face); 
         </button>
         <button class="tool" id="eraseBtn" type="button">erase</button>
         <button class="tool" id="undoBtn" type="button">undo</button>
+        <button class="tool" id="redoBtn" type="button" hidden>redo</button>
         <button class="tool" id="hintBtn" type="button">hint</button>
         <button class="eye" id="checkBtn" type="button" aria-label="Check my digits">
           <svg class="line" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
         </button>
       </div>
       <div class="coach" id="coachBox" hidden>
-        <p id="coachText"></p>
+        <p id="coachText" aria-live="polite"></p>
         <div class="coach-acts">
           <button class="tool" id="coachShow" type="button">show the digit</button>
           <button class="tool" id="coachOk" type="button">ok</button>
@@ -411,11 +432,12 @@ details.how p { max-width: 62ch; margin-bottom: 10px; font-family: var(--face); 
     </fieldset>
     <fieldset class="seg">
       <legend>Difficulty</legend>
-      <div class="opts">
+      <div class="opts five">
         <input type="radio" name="diff" id="diffEasiest" value="easiest"><label for="diffEasiest">Easiest</label>
         <input type="radio" name="diff" id="diffEasy" value="easy"><label for="diffEasy">Easy</label>
         <input type="radio" name="diff" id="diffMedium" value="medium"><label for="diffMedium">Medium</label>
         <input type="radio" name="diff" id="diffHard" value="hard"><label for="diffHard">Hard</label>
+        <input type="radio" name="diff" id="diffHardest" value="hardest"><label for="diffHardest">Hardest</label>
       </div>
     </fieldset>
     <p class="fine" id="newNote"></p>
@@ -432,7 +454,8 @@ details.how p { max-width: 62ch; margin-bottom: 10px; font-family: var(--face); 
     <div class="rows">
       <button class="rowbtn" id="restartBtn" type="button"><span id="restartText">Restart this puzzle</span></button>
       <button class="rowbtn" id="newBtn" type="button"><span>New puzzle&hellip;</span></button>
-      <button class="rowbtn" id="goHomeBtn" type="button"><span>Home screen<small>This puzzle is kept for you to continue.</small></span></button>
+      <button class="rowbtn" id="goHomeBtn" type="button"><span>Home screen<small id="goHomeNote">This puzzle is kept for you to continue.</small></span></button>
+      <button class="rowbtn" id="tourBtn" type="button"><span>Rules walk-through<small>A small board solved one step at a time.</small></span></button>
       <button class="rowbtn" id="playBtn" type="button"><span>Your play<small>How you solve, a move to try, and sharing your play data.</small></span></button>
       <button class="rowbtn" id="faceBtn" type="button"><span>Typeface<small id="faceName">Avenir Next</small></span></button>
       <label class="opt" for="optTidy"><span><b>Tidy pencil marks</b><small>Placing a digit rubs it out of the pencil marks in its row and column.</small></span><input class="switch" type="checkbox" id="optTidy"></label>
@@ -455,7 +478,8 @@ details.how p { max-width: 62ch; margin-bottom: 10px; font-family: var(--face); 
       <p>A digit already written in a cell's row or column cannot be pencilled there: the digit in the way flashes red instead.</p>
       <p>Tap a cell that holds a number to light up every other cell with the same number.</p>
       <p>Nothing is marked right or wrong as you go. Tap the eye to check: every digit that is not in the solution pulses red once, and then the board is as it was.</p>
-      <p>A hint does not hand over a digit straight away. It finds the easiest step on the board, lights the cells involved and says what to look for, in place of the digits so the board stays clear. Tap show the digit and it writes it in. A hint needs the digits so far to be right, and says so, rudely, when they are not.</p>
+      <p>A hint does not hand over a digit straight away. It finds the easiest step on the board, lights the cells involved and says what to look for, in place of the digits so the board stays clear. Tap show the digit and it writes it in. A hint needs the digits so far to be right, and says so when they are not. Where no single step places a digit, the hint tests a guess instead and shows where it breaks.</p>
+      <p>Undo takes back the last thing you did, and redo puts it back.</p>
     </details>
     <div class="actions"><button class="btn" type="button" data-close>Done</button></div>
   </div>
@@ -470,9 +494,9 @@ details.how p { max-width: 62ch; margin-bottom: 10px; font-family: var(--face); 
     <div class="rows">
       <label class="opt" for="optRecord"><span><b>Record how I play</b><small>Moves are kept on this device. Nothing leaves it unless you share it or switch on sending below.</small></span><input class="switch" type="checkbox" id="optRecord"></label>
       <label class="opt" for="optSend"><span><b>Send my play record</b><small id="sendNote"></small></span><input class="switch" type="checkbox" id="optSend"></label>
-      <label class="opt" for="playName"><span><b>Name</b><small>Optional. Goes in the file you share.</small></span><input class="field" type="text" id="playName" maxlength="24" autocomplete="off" autocapitalize="words" spellcheck="false"></label>
+      <label class="opt" for="playName"><span><b>Name</b><small>Optional. Goes in the file you share, and with every game you send.</small></span><input class="field" type="text" id="playName" maxlength="24" autocomplete="off" autocapitalize="words" spellcheck="false"></label>
       <button class="rowbtn" id="shareBtn" type="button"><span>Share my play data<small id="shareNote"></small></span></button>
-      <button class="rowbtn" id="forgetBtn" type="button"><span id="forgetText">Delete recorded games</span></button>
+      <button class="rowbtn" id="forgetBtn" type="button"><span><span id="forgetText">Delete recorded games</span><small id="forgetNote" hidden>Games already sent stay with the puzzle&rsquo;s maker.</small></span></button>
     </div>
     <div class="actions"><button class="btn" type="button" data-close>Done</button></div>
   </div>
@@ -483,6 +507,19 @@ details.how p { max-width: 62ch; margin-bottom: 10px; font-family: var(--face); 
     <h2 id="faceTitle">Typeface</h2>
     <div class="faces" id="faces"></div>
     <div class="actions"><button class="btn" type="button" data-close>Done</button></div>
+  </div>
+</dialog>
+
+<dialog class="sheet" id="tourDlg" aria-labelledby="tourTitle">
+  <div class="sheet-body">
+    <h2 id="tourTitle">How to play</h2>
+    <div class="tour-board" id="tourBoard" aria-hidden="true"></div>
+    <p class="tour-text" id="tourText" aria-live="polite"></p>
+    <p class="tour-count" id="tourCount"></p>
+    <div class="actions">
+      <button class="btn" id="tourBack" type="button">Back</button>
+      <button class="btn primary" id="tourNext" type="button">Next</button>
+    </div>
   </div>
 </dialog>
 
@@ -582,7 +619,16 @@ function sleepierEngine() {
       singles: function (n) { return Math.round(n * n / 30); },
       w2: { add: 2, sub: 3, mul: 2, div: 3 }, pMul: 0.45, maxProduct: 1000, pool: 3
     },
+    /* Bigger cages and more products than medium, but still a board that steps alone finish. */
     hard: {
+      sizes: function (n) { return [[2, 4], [3, 4], [4, n >= 5 ? 2.5 : 1]]; },
+      maxSize: function () { return 4; },
+      singles: function (n) { return Math.round(n * n / 50); },
+      w2: { add: 2, sub: 3, mul: 3, div: 3 }, pMul: 0.5, maxProduct: 2000, pool: 6
+    },
+    /* The largest cages, no givens, and the highest rating of the pool: these usually need
+       a guess tested to a contradiction. */
+    hardest: {
       sizes: function (n) { return [[2, 3], [3, 4], [4, n >= 5 ? 3 : 1], [5, n >= 7 ? 1.5 : 0]]; },
       maxSize: function (n) { return n >= 7 ? 5 : 4; },
       singles: function () { return 0; },
@@ -1128,6 +1174,99 @@ function sleepierEngine() {
     };
   }
 
+  /* Proof by contradiction, for a board the ladder cannot move (level 'o'). `table` is the
+     candidate table to start from (the chain step's, or `candidates`). For a cell with two
+     or three candidates, each is assumed in turn and the forced single digits followed.
+     A true digit never reaches a dead end, so when all candidates but one do, that one is
+     the cell's digit. Returns the cheapest such cell, { i, v, wrong: [{ v, trail, dead }] },
+     shortest proof first, or null when no cell is settled this way. `trail` is the digits
+     the assumption forced, in order; `dead` says what broke: a cell with no digit left
+     ({ cell }), a line with nowhere for a digit ({ row, a, v }) or a cage that cannot be
+     filled ({ cage }). */
+  function prove(n, cages, values, cache, table) {
+    const N = n * n, K = cages.length, full = ((1 << (n + 1)) - 1) & ~1;
+    const fills = cages.map(function (cg) {
+      const key = cg.op + cg.target + ':' + cg.cells.join(',');
+      let f = cache ? cache.get(key) : null;
+      if (!f) { f = cageFillings(n, cg); if (cache) cache.set(key, f); }
+      return f;
+    });
+    const one = function (m) { return m && !(m & (m - 1)); };
+    const bits = function (m) { let c = 0; while (m) { m &= m - 1; c++; } return c; };
+    function run(i0, v0) {
+      const val = Array.from(values), dom = Int32Array.from(table), trail = [];
+      let i = i0, v = v0;
+      for (;;) {
+        const bit = 1 << v, r = (i / n) | 0, c = i % n;
+        val[i] = v; dom[i] = bit;
+        for (let q = 0; q < n; q++) for (let pass = 0; pass < 2; pass++) {
+          const p = pass ? q * n + c : r * n + q;
+          if (p === i) continue;
+          if (val[p]) { if (val[p] === v) return { trail: trail, dead: { cell: p } }; continue; }
+          dom[p] &= ~bit;
+          if (!dom[p]) return { trail: trail, dead: { cell: p } };
+        }
+        for (let changed = true; changed;) {
+          changed = false;
+          for (let k = 0; k < K; k++) {
+            const cells = cages[k].cells, s = cells.length, f = fills[k], allow = new Array(s).fill(0);
+            let any = false;
+            for (let o = 0; o < f.length; o += s) {
+              let fits = true;
+              for (let j = 0; j < s; j++) {
+                const x = cells[j], w = f[o + j];
+                if (val[x] ? val[x] !== w : !(dom[x] & (1 << w))) { fits = false; break; }
+              }
+              if (fits) { any = true; for (let j = 0; j < s; j++) allow[j] |= 1 << f[o + j]; }
+            }
+            if (!any) return { trail: trail, dead: { cage: k } };
+            for (let j = 0; j < s; j++) {
+              const x = cells[j];
+              if (!val[x] && (dom[x] & allow[j]) !== dom[x]) { dom[x] &= allow[j]; changed = true; }
+            }
+          }
+        }
+        let next = null;
+        for (let x = 0; x < N && !next; x++) if (!val[x] && one(dom[x])) next = { i: x, v: 31 - Math.clz32(dom[x]) };
+        for (let line = 0; line < 2 * n && !next; line++) {
+          const row = line < n, a = row ? line : line - n;
+          let used = 0;
+          for (let b = 0; b < n; b++) { const x = row ? a * n + b : b * n + a; if (val[x]) used |= 1 << val[x]; }
+          for (let w = 1; w <= n && !next; w++) {
+            if (used & (1 << w)) continue;
+            let at = -1, cnt = 0;
+            for (let b = 0; b < n; b++) { const x = row ? a * n + b : b * n + a; if (!val[x] && (dom[x] & (1 << w))) { cnt++; at = x; } }
+            if (!cnt) return { trail: trail, dead: { row: row, a: a, v: w } };
+            if (cnt === 1) next = { i: at, v: w, row: row, a: a };
+          }
+        }
+        if (!next) return null;
+        trail.push(next);
+        i = next.i; v = next.v;
+      }
+    }
+    let best = null, bestCost = 0;
+    for (let want = 2; want <= 3 && !best; want++) {
+      for (let i = 0; i < N; i++) {
+        if (values[i] || bits(table[i] & full) !== want) continue;
+        const wrong = [];
+        let live = 0, liveV = 0, cost = 0;
+        for (let v = 1; v <= n && live < 2; v++) {
+          if (!(table[i] & (1 << v))) continue;
+          const res = run(i, v);
+          if (res) { wrong.push({ v: v, trail: res.trail, dead: res.dead }); cost += res.trail.length + 1; }
+          else { live++; liveV = v; }
+        }
+        if (live !== 1 || !wrong.length) continue;
+        if (!best || cost < bestCost) {
+          wrong.sort(function (x, y) { return x.trail.length - y.trail.length; });
+          best = { i: i, v: liveV, wrong: wrong }; bestCost = cost;
+        }
+      }
+    }
+    return best;
+  }
+
   function generate(opts) {
     const n = Math.max(3, Math.min(9, opts.n | 0));
     const diff = PROFILES[opts.diff] ? opts.diff : 'medium';
@@ -1136,9 +1275,19 @@ function sleepierEngine() {
     const rand = mulberry32(seed);
     const N = n * n, adj = adjacency(n);
     const maxSize = prof.maxSize(n), allowed = prof.singles(n);
-    const want = opts.pool || prof.pool, budgetMs = opts.budgetMs || 1500, nodeBudget = opts.nodeBudget || 4000;
+    const want = opts.pool || prof.pool, nodeBudget = opts.nodeBudget || 4000;
+    /* Time allowed. Past `budgetMs` the pool stops growing once it holds a board of the
+       right kind; past `capMs` it stops whatever it holds. The two hard levels on the two
+       largest boards get longer, since each candidate there takes a good part of a second. */
+    const tough = diff === 'hard' || diff === 'hardest';
+    const budgetMs = opts.budgetMs || (tough && n >= 8 ? 4000 : 1500), capMs = opts.capMs || 2 * budgetMs;
     const t0 = Date.now();
-    const fillCache = new Map(), slowMs = opts.slowMs || 4000;
+    const fillCache = new Map(), slowMs = opts.slowMs || Math.max(4000, capMs);
+    /* What each level is looking for: medium and hard want a board that steps alone finish,
+       hardest one that reasoning can finish at all. */
+    const fits = diff === 'hardest' ? function (c) { return !c.search; }
+      : diff === 'hard' || diff === 'medium' ? function (c) { return c.level !== 'o'; }
+        : function () { return true; };
     let sizes = prof.sizes(n), tries = 0, relaxed = false;
 
     function candidate() {
@@ -1221,7 +1370,7 @@ function sleepierEngine() {
       trimSingles();
 
       for (let rep = 0; rep < 30; rep++) {
-        if (!relaxed && Date.now() - t0 > slowMs) return null;
+        if (!relaxed && !pool.length && Date.now() - t0 > slowMs) return null;
         const cages = build();
         const res = countSolutions(n, cages, 2, nodeBudget, fillCache);
         if (res.aborted) return null;
@@ -1248,30 +1397,36 @@ function sleepierEngine() {
     }
 
     const pool = [];
-    while (pool.length < want) {
+    let good = 0;
+    for (;;) {
       const spent = Date.now() - t0;
-      if (pool.length && spent > budgetMs) break;
+      if (pool.length >= want && (good || pool.length >= 3 * want)) break;
+      if (pool.length && spent > capMs) break;
+      if (pool.length >= Math.min(2, want) && good && spent > budgetMs) break;
       tries++;
-      /* Safety net for a slow device or an unlucky run: settle for smaller cages. */
-      if (!relaxed && (tries > 400 || spent > slowMs)) { relaxed = true; sizes = [[1, 1], [2, 5], [3, 2]]; }
+      /* Safety net for a slow device or an unlucky run with nothing to show: settle for smaller cages. */
+      if (!relaxed && !pool.length && (tries > 400 || spent > slowMs)) { relaxed = true; sizes = [[1, 1], [2, 5], [3, 2]]; }
       const c = candidate();
-      if (c) pool.push(c);
+      if (c) { pool.push(c); if (fits(c)) good++; }
     }
     pool.sort(function (x, y) { return x.score - y.score; });
-    let pick = diff === 'easy' || diff === 'easiest' ? pool[0] : pool[(pool.length - 1) >> 1];
-    if (diff === 'hard') {
-      /* The hardest of the pool that reasoning can still finish; one that needs search only
-         when there is nothing else. */
-      pick = pool[pool.length - 1];
-      for (let q = pool.length - 1; q >= 0; q--) if (!pool[q].search) { pick = pool[q]; break; }
-    }
+    const right = pool.filter(fits);
+    let pick;
+    if (diff === 'easy' || diff === 'easiest') pick = pool[0];
+    /* Medium: the middle of the boards that steps alone finish. Hard: the top of them.
+       With none of those in the pool, the gentlest board there is. */
+    else if (diff === 'medium') pick = right.length ? right[(right.length - 1) >> 1] : pool[0];
+    else if (diff === 'hard') pick = right.length ? right[right.length - 1] : pool[0];
+    /* Hardest: the top of the pool that reasoning can still finish; one that needs search
+       only when there is nothing else. */
+    else pick = right.length ? right[right.length - 1] : pool[pool.length - 1];
     return {
       n: n, diff: diff, seed: seed, solution: pick.sol, cages: pick.cages, score: pick.score, level: pick.level, search: pick.search, parts: pick.parts,
       pool: pool.length, tries: tries, relaxed: relaxed, ms: Date.now() - t0
     };
   }
 
-  return { generate: generate, rate: rate, countSolutions: countSolutions, candidates: candidates, steps: steps, stepFor: stepFor, LADDER: LADDER, satisfied: satisfied, latinSquare: latinSquare, mulberry32: mulberry32 };
+  return { generate: generate, rate: rate, countSolutions: countSolutions, candidates: candidates, steps: steps, stepFor: stepFor, prove: prove, LEVELS: Object.keys(PROFILES), LADDER: LADDER, satisfied: satisfied, latinSquare: latinSquare, mulberry32: mulberry32 };
 }
 </script>
 
@@ -1289,8 +1444,10 @@ function sleepierEngine() {
   /* Browser storage can be missing or blocked; the game still works without it. */
   const store = {
     get: function (k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
-    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* not saved */ } }
+    /* False when it could not be saved: storage missing, blocked or full. */
+    set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   };
+  const own = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
   /* The app was first published as "Sleeper". Whatever was saved under that name is moved
      across once, so the rename costs no game in progress, settings, best times or play record. */
   ['game', 'settings', 'bests', 'played', 'device'].forEach(function (k) {
@@ -1322,11 +1479,26 @@ function sleepierEngine() {
     { id: 'marker', name: 'Marker Felt', stack: '"Marker Felt", "Comic Sans MS", cursive' }
   ];
   const DEFAULT_FACE = 'avenir';
-  const settings = Object.assign({ theme: 'auto', tidy: true, clock: true, n: 6, diff: 'medium', face: DEFAULT_FACE, facePicked: false, tips: 0, record: true, send: false, name: '' }, store.get('sleepier.settings', {}));
-  const bests = store.get('sleepier.bests', {}) || {};
+  const settings = Object.assign({ theme: 'auto', tidy: true, clock: true, n: 6, diff: 'medium', face: DEFAULT_FACE, facePicked: false, tips: 0, record: true, send: false, name: '', toured: false, levels: 0 }, store.get('sleepier.settings', {}));
+  let bests = store.get('sleepier.bests', {});
+  if (!bests || typeof bests !== 'object' || Array.isArray(bests)) bests = {};
+  /* There were four levels once, ending at hard. That hard is now called hardest, and a new
+     hard sits under it, so what was saved under the old name moves across, once. */
+  const DIFFS = E.LEVELS;
+  if (settings.levels !== 5) {
+    if (settings.diff === 'hard') settings.diff = 'hardest';
+    let moved = false;
+    for (let n = 3; n <= 9; n++) if (own(bests, n + '-hard')) { bests[n + '-hardest'] = bests[n + '-hard']; delete bests[n + '-hard']; moved = true; }
+    if (moved) store.set('sleepier.bests', bests);
+    const open = store.get('sleepier.game', null);
+    if (open && typeof open === 'object' && open.diff === 'hard') { open.diff = 'hardest'; store.set('sleepier.game', open); }
+    settings.levels = 5;
+    store.set('sleepier.settings', settings);
+  }
   /* Stored settings are only ever trusted after being pinned to known values. */
   if (['auto', 'light', 'dark'].indexOf(settings.theme) < 0) settings.theme = 'auto';
-  if (['easiest', 'easy', 'medium', 'hard'].indexOf(settings.diff) < 0) settings.diff = 'medium';
+  if (DIFFS.indexOf(settings.diff) < 0) settings.diff = 'medium';
+  settings.toured = settings.toured === true;
   settings.n = (settings.n | 0) >= 3 && (settings.n | 0) <= 9 ? settings.n | 0 : 6;
   /* Only a face chosen in the Typeface sheet overrides the default. */
   settings.facePicked = settings.facePicked === true;
@@ -1352,7 +1524,8 @@ function sleepierEngine() {
     const el = $('sendNote');
     if (!el) return;
     const n = outbox.length, games = n === 1 ? '1 game' : n + ' games';
-    el.textContent = !settings.send ? 'Off. Recorded games stay on this device.'
+    const have = played.length;
+    el.textContent = !settings.send ? 'Off. Recorded games stay on this device.' + (have ? ' Switching on also sends the ' + (have === 1 ? 'game' : have + ' games') + ' already recorded, with your name if you gave one.' : '')
       : !n ? 'On. Every recorded game has been sent to the puzzle\u2019s maker.'
         : sendState === 'refused' ? games + ' waiting: the other end is not taking them yet.'
           : games + ' waiting to go, now or when you are next online.';
@@ -1369,19 +1542,26 @@ function sleepierEngine() {
     const done = function () { outbox = outbox.filter(function (x) { return x !== id; }); store.set('sleepier.outbox', outbox); };
     if (!rec) { done(); flushSend(); return; }
     sending = true;
+    /* A request that never answers is given up on, so the queue is not stuck behind it. */
+    const stop = typeof AbortController === 'function' ? new AbortController() : null;
+    const giveUp = setTimeout(function () { if (stop) stop.abort(); }, 15000);
     fetch(SEND_TO + encodeURIComponent(device) + '/' + encodeURIComponent(id) + '.json', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, signal: stop ? stop.signal : undefined,
       body: JSON.stringify(Object.assign({}, rec, { name: settings.name || '', sent: new Date().toISOString() }))
     }).then(function (r) {
-      sending = false;
-      if (!r.ok) { sendState = 'refused'; sendNote(); return; }   /* kept for a later try */
+      clearTimeout(giveUp); sending = false;
+      if (!r.ok) {
+        /* Kept for a later try, behind the others, so one refused game does not hold up the rest. */
+        outbox = outbox.filter(function (x) { return x !== id; }).concat([id]); store.set('sleepier.outbox', outbox);
+        sendState = 'refused'; sendNote(); return;
+      }
       sendState = ''; done(); flushSend();
-    }, function () { sending = false; sendState = 'offline'; sendNote(); });
+    }, function () { clearTimeout(giveUp); sending = false; sendState = 'offline'; sendNote(); });
   }
   window.addEventListener('online', flushSend);
 
   const app = $('app'), stage = $('stage'), board = $('board'), cellsEl = $('cells'), digitsEl = $('digits');
-  let game = null, sel = -1, undo = [], busy = false;
+  let game = null, sel = -1, undo = [], redo = [], busy = false, fullWarned = false;
   /* Pencil mode: `group` is the set of cells chosen to take pencil marks. Once digits
      have gone in (`groupDirty`), the next cell tapped starts a new group. */
   let marking = false, group = new Set(), groupDirty = false;
@@ -1407,15 +1587,24 @@ function sleepierEngine() {
   }
   function label(n, diff) { return n + '×' + n + ' ' + diff; }
   function saveSettings() { store.set('sleepier.settings', settings); }
-  /* `seen` is when the board was last on screen. The home screen offers an unfinished
-     puzzle for an hour after that; then it is filed in the record and dropped. */
+  /* `seen` is when the board was last on screen. A puzzle with anything written on it is
+     kept until it is finished or replaced. One that was opened and never touched is offered
+     on the home screen for an hour, then dropped. */
   const KEEP_MS = 60 * 60 * 1000;
   function save() {
     if (!game) return;
     if (app.dataset.view !== 'home') game.seen = Date.now();
-    store.set('sleepier.game', game);
+    game.undo = undo;
+    if (store.set('sleepier.game', game)) return;
+    /* Storage is full: the oldest recorded games make way for the puzzle on the board. */
+    while (played.length) {
+      played.splice(0, Math.max(1, played.length >> 2));
+      store.set('sleepier.played', played);
+      if (store.set('sleepier.game', game)) return;
+    }
+    if (!fullWarned) { fullWarned = true; toast('This device\u2019s storage is full, so this puzzle may not be kept.'); }
   }
-  function stale() { return !!game && !game.done && Date.now() - game.seen >= KEEP_MS; }
+  function stale() { return !!game && !game.done && !inProgress() && Date.now() - game.seen >= KEEP_MS; }
   function ready() { return !!game && !game.done && !busy; }
   function inProgress() { return !!game && !game.done && (game.values.some(Boolean) || game.notes.some(Boolean)); }
   function toast(msg) {
@@ -1542,12 +1731,17 @@ function sleepierEngine() {
           noteEls[i].appendChild(s);
         }
       }
-      el.setAttribute('aria-label', 'Row ' + (r + 1) + ', column ' + (c + 1) + ', cage ' + cg.target + WORD[cg.op] + ', ' + (v[i] || 'empty'));
+      el.setAttribute('aria-label', 'Row ' + (r + 1) + ', column ' + (c + 1) + ', cage ' + cg.target + WORD[cg.op] + ', ' + (v[i] || 'empty') +
+        (game.hinted.indexOf(i) >= 0 ? ', from a hint' : '') + (!marking && i === sel || marking && group.has(i) ? ', selected' : ''));
     }
     for (let d = 1; d <= n; d++) keyEls[d].classList.toggle('spent', counts[d] >= n);
     $('markBtn').setAttribute('aria-pressed', String(marking));
     $('pad').classList.toggle('marking', marking);
     $('undoBtn').disabled = !undo.length || game.done;
+    $('redoBtn').hidden = !redo.length || game.done;
+    $('redoBtn').parentNode.classList.toggle('six', !$('redoBtn').hidden);
+    $('eraseBtn').disabled = game.done;
+    $('markBtn').disabled = game.done;
     $('hintBtn').disabled = marking || game.done;
     $('checkBtn').disabled = game.done;
   }
@@ -1588,15 +1782,19 @@ function sleepierEngine() {
   }
   function savePlayed() {
     while (played.length > 150) played.shift();
-    while (played.length > 1 && JSON.stringify(played).length > 2000000) played.shift();
-    store.set('sleepier.played', played);
+    while (played.length > 1 && JSON.stringify(played).length > 1000000) played.shift();
+    /* If it still does not fit, the oldest quarter goes, and again, until it does. */
+    while (!store.set('sleepier.played', played) && played.length > 1) played.splice(0, Math.max(1, played.length >> 2));
   }
   /* Files the open game under its id, replacing an earlier copy of the same game. */
   function archive() {
     if (!settings.record || !game || !Array.isArray(game.log)) return;
+    game.log = game.log.filter(Array.isArray);
     if (!game.log.some(function (e) { return e[1] === 'v' || e[1] === 'n'; })) return;
+    /* `scale` 5: the level is one of five. Records without it were made when there were
+       four, and their 'hard' is what is now called hardest. */
     const rec = {
-      id: game.gid, at: game.at, n: game.n, diff: game.diff, seed: game.seed, rating: game.rating,
+      scale: 5, id: game.gid, at: game.at, n: game.n, diff: game.diff, seed: game.seed, rating: game.rating,
       cages: game.cages.map(function (cg) { return [cg.op, cg.target, cg.cells]; }),
       solution: game.solution.join(''), ms: Math.round(game.elapsed), hints: game.hints, done: game.done, log: game.log
     };
@@ -1618,10 +1816,12 @@ function sleepierEngine() {
   }
   function after() {
     paint(); save();
-    if (!game.done && game.values.every(function (x, i) { return x === game.solution[i]; })) finish();
+    if (game.done) return;
+    if (game.values.every(function (x, i) { return x === game.solution[i]; })) finish();
+    else if (game.values.every(Boolean)) toast('Every square is filled, but something is off. Tap the eye to see what.');
   }
   function locked(i) { return game.hinted.indexOf(i) >= 0; }
-  function remember(rec) { undo.push(rec); if (undo.length > 400) undo.shift(); }
+  function remember(rec) { undo.push(rec); if (undo.length > 400) undo.shift(); redo = []; }
   function enter(v) {
     lastTap.i = -1;   /* anything between two taps means they are not a double tap */
     if (!ready()) return;
@@ -1706,24 +1906,46 @@ function sleepierEngine() {
     const i = sel;
     if (!game.values[i] && !game.notes[i]) return;
     logEv(['e', i]);
-    undo.push({ i: i, v: game.values[i], m: game.notes[i], others: [] });
+    remember({ i: i, v: game.values[i], m: game.notes[i], others: [] });
     if (game.values[i]) game.values[i] = 0; else game.notes[i] = 0;
     after();
+  }
+  /* Puts the board back to what `rec` remembers and returns the record that reverses that,
+     so the same step serves undo and redo. Null when the record no longer applies. */
+  function putBack(rec) {
+    if (rec.group) {
+      const back = { group: rec.group.map(function (o) { return [o[0], game.notes[o[0]]]; }) };
+      rec.group.forEach(function (o) { game.notes[o[0]] = o[1]; });
+      logEv(['u', -1, 0]);
+      return back;
+    }
+    /* Undoing a hint hands the cell back (the hint still counts); redoing it locks it again. */
+    if (rec.hint) game.hinted = game.hinted.filter(function (x) { return x !== rec.i; });
+    else if (locked(rec.i)) return null;
+    const back = { i: rec.i, v: game.values[rec.i], m: game.notes[rec.i], others: rec.others.map(function (o) { return [o[0], game.notes[o[0]]]; }) };
+    if (rec.hint) back.lock = true;
+    if (rec.lock) { game.hinted.push(rec.i); back.hint = true; }
+    logEv(['u', rec.i, rec.v]);
+    game.values[rec.i] = rec.v; game.notes[rec.i] = rec.m;
+    rec.others.forEach(function (o) { game.notes[o[0]] = o[1]; });
+    if (!marking) sel = rec.i;
+    return back;
   }
   function undoMove() {
     lastTap.i = -1;
     if (!ready()) return;
     while (undo.length) {
-      const rec = undo.pop();
-      if (rec.group) { rec.group.forEach(function (o) { game.notes[o[0]] = o[1]; }); logEv(['u', -1, 0]); break; }
-      /* Undoing a hint hands the cell back; the hint still counts. */
-      if (rec.hint) game.hinted = game.hinted.filter(function (x) { return x !== rec.i; });
-      else if (locked(rec.i)) continue;
-      logEv(['u', rec.i, rec.v]);
-      game.values[rec.i] = rec.v; game.notes[rec.i] = rec.m;
-      rec.others.forEach(function (o) { game.notes[o[0]] = o[1]; });
-      if (!marking) sel = rec.i;
-      break;
+      const back = putBack(undo.pop());
+      if (back) { redo.push(back); break; }
+    }
+    after();
+  }
+  function redoMove() {
+    lastTap.i = -1;
+    if (!ready()) return;
+    while (redo.length) {
+      const back = putBack(redo.pop());
+      if (back) { undo.push(back); break; }
     }
     after();
   }
@@ -1739,7 +1961,12 @@ function sleepierEngine() {
     const n = game.n, cg = game.cages[cageOf[mv.i]], clue = cg.target + SYM[cg.op];
     if (lv === 'g') return { text: 'This cage is a single cell, so it simply holds its number.', cells: [] };
     if (lv === 'e') return { text: 'This is the last empty cell in ' + lineName(mv) + '. Which digit is the ' + (mv.row ? 'row' : 'column') + ' still missing?', cells: lineCells(mv) };
-    if (lv === 's') return { text: 'Only one digit fits here. List the ways to make ' + clue + ', then cross off every digit already in this row and column.', cells: cg.cells };
+    if (lv === 's') return {
+      text: cg.cells.length === 2
+        ? 'Only one digit fits here. List the pairs that make ' + clue + ', and drop any pair that puts a digit where its row or column already has it. Every pair left puts the same digit in this cell.'
+        : 'Only one digit fits here. List the ways to fill the ' + clue + ' cage, and drop any that put a digit where its row or column already has it. Every way left puts the same digit in this cell.',
+      cells: cg.cells
+    };
     if (lv === 'l') return { text: 'Look along ' + lineName(mv) + ' for ' + mv.v + '. Every other empty cell there is ruled out by its cage or its crossing line, so it goes here.', cells: lineCells(mv) };
     if (lv === 'm') return { text: 'Add up ' + lineName(mv) + '. It must total ' + (n * (n + 1) / 2) + ', and the cages and digits inside it already account for ' + mv.known + '. This cell is the difference.', cells: lineCells(mv) };
     if (lv === 'p') return { text: 'In ' + lineName(mv) + ', the lit cells can only hold ' + maskDigits(mv.mask) + ' between them. Take those digits away from the rest of the ' + (mv.row ? 'row' : 'column') + ' and one digit is left here.', cells: mv.set };
@@ -1748,6 +1975,26 @@ function sleepierEngine() {
       return { text: 'Every way to fill the ' + fc.target + SYM[fc.op] + ' cage puts ' + mv.digit + ' in one of the lit cells of ' + lineName(mv) + '. So ' + mv.digit + ' cannot go anywhere else in that ' + line + ', which settles this cell.', cells: mv.set };
     }
     return { text: 'This one takes a chain. Narrow each cage to the fillings its neighbours still allow, and keep going: this cell ends up with one digit.', cells: cg.cells };
+  }
+  function cellName(i) { return 'row ' + (((i / game.n) | 0) + 1) + ', column ' + (i % game.n + 1); }
+  /* The words for a proof by contradiction (`E.prove`): the guess, the first digits it
+     forces, and what breaks. */
+  function proofWords(pf, table) {
+    const opts = [];
+    for (let d = 1; d <= game.n; d++) if (table[pf.i] & (1 << d)) opts.push(d);
+    const w = pf.wrong[0], shown = w.trail.slice(0, 3), more = w.trail.length - shown.length;
+    let text = 'No single step places a digit here, so test a guess. The chosen cell can only be ' + opts.slice(0, -1).join(', ') + ' or ' + opts[opts.length - 1] + '. Suppose it is ' + w.v + '. ';
+    let broke;
+    if (w.dead.cage !== undefined) { const cg = game.cages[w.dead.cage]; broke = 'the ' + cg.target + SYM[cg.op] + ' cage can no longer make its target'; }
+    else if (w.dead.cell !== undefined) broke = cellName(w.dead.cell) + ' has no digit left';
+    else broke = (w.dead.row ? 'row ' : 'column ') + (w.dead.a + 1) + ' has nowhere left for ' + w.dead.v;
+    if (shown.length) {
+      text += 'Then ' + shown.map(function (t) { return cellName(t.i) + ' has to be ' + t.v; }).join(', then ');
+      text += (more > 0 ? ', and ' + (more === 1 ? 'one more forced digit' : more + ' more forced digits') + ' later ' : ', and ') + broke + '.';
+    } else text += 'Then ' + broke + '.';
+    if (pf.wrong.length > 1) text += ' ' + pf.wrong.slice(1).map(function (x) { return x.v; }).join(' and ') + (pf.wrong.length > 2 ? ' break' : ' breaks') + ' in the same way.';
+    text += ' So it is ' + pf.v + '.';
+    return { text: text, cells: [pf.i].concat(shown.map(function (t) { return t.i; })) };
   }
   function reveal(i, level) {
     const v = game.values, s = game.solution;
@@ -1771,14 +2018,26 @@ function sleepierEngine() {
       /* A step can only be worked out from a correct board, and nothing is marked wrong
          unless the eye is tapped. */
       logEv(['h', -1, '?', 0]);
-      toast('Hint: You a fool and things are wrong here');
+      toast('A hint needs the digits so far to be right, and some are not. Tap the eye to see which.');
       return;
     }
     if (coach && coach.key === v.join('')) { showCoach(coach.text); return; }   /* same board: the same words again */
     const st = study(-1);
     game.hints++;
     if (!st || st.level === 'o') {
-      toast('No simple step here, so here is a digit.');
+      /* No step places a digit: test a guess and show where it breaks. */
+      let pf = null;
+      try { pf = st ? E.prove(game.n, game.cages, v, fillCache, st.chain || st.cand) : null; } catch (e) { pf = null; }
+      if (pf) {
+        const say = proofWords(pf, st.chain || st.cand);
+        logEv(['h', pf.i, 'o', 0]);
+        sel = pf.i;
+        coach = { i: pf.i, level: 'o', key: v.join(''), cells: say.cells, text: say.text };
+        paint(); save();
+        showCoach(say.text);
+        return;
+      }
+      toast('No short line of reasoning here, so here is a digit.');
       reveal(sel >= 0 && !v[sel] ? sel : open[(Math.random() * open.length) | 0], 'o');
       return;
     }
@@ -1812,10 +2071,12 @@ function sleepierEngine() {
     if (!game || busy) return;
     const N = game.n * game.n;
     archive();   /* the attempt so far is kept; the fresh start is recorded as its own game */
+    /* A board already solved, or already helped by hints, cannot set a best time on a second go. */
+    game.seenBefore = !!game.seenBefore || game.done || game.hints > 0;
     game.gid = newId(); game.at = new Date().toISOString(); game.log = [];
     game.values = new Array(N).fill(0); game.notes = new Array(N).fill(0);
     game.hinted = []; game.hints = 0; game.elapsed = 0; game.done = false;
-    sel = -1; undo = []; marking = false; group = new Set();
+    sel = -1; undo = []; redo = []; marking = false; group = new Set();
     board.classList.remove('solved');
     paint(); drawClock(); save();
   }
@@ -1823,8 +2084,8 @@ function sleepierEngine() {
     game.done = true;
     const key = game.n + '-' + game.diff, prev = bests[key], clean = game.hints === 0;
     let bestLine = '';
-    if (clean && (!prev || game.elapsed < prev)) {
-      bestLine = prev ? 'New best. The old one was ' + fmt(prev) + '.' : 'First solve at this size without hints.';
+    if (clean && !game.seenBefore && (!prev || game.elapsed < prev)) {
+      bestLine = prev ? 'New best. The old one was ' + fmt(prev) + '.' : 'First solve at this size and level without hints.';
       bests[key] = Math.round(game.elapsed);
       store.set('sleepier.bests', bests);
     } else if (prev) {
@@ -1836,9 +2097,10 @@ function sleepierEngine() {
     $('doneTitle').textContent = 'Solved in ' + fmt(game.elapsed);
     $('doneLine').textContent = label(game.n, game.diff) + (clean ? ', no hints.' : game.hints === 1 ? ', with 1 hint.' : ', with ' + game.hints + ' hints.');
     $('doneBest').textContent = bestLine;
-    toast('Nice job, you are not a complete idiot');
-    /* The sheet waits for the flash of praise to be read. */
-    setTimeout(function () { if (game && game.done && !document.querySelector('dialog[open]')) { $('toast').hidden = true; openDlg($('doneDlg')); } }, 2300);
+    clearTimeout(toastTimer); $('toast').hidden = true;
+    /* The sheet waits for the wave across the board to finish. */
+    const solved = game;
+    setTimeout(function () { if (game === solved && game.done && !atHome() && !document.querySelector('dialog[open]')) openDlg($('doneDlg')); }, reduced ? 300 : 1500);
   }
 
   /* ---- new puzzles ---- */
@@ -1893,7 +2155,7 @@ function sleepierEngine() {
         values: new Array(N).fill(0), notes: new Array(N).fill(0), hinted: [], hints: 0, elapsed: 0, done: false,
         gid: newId(), at: new Date().toISOString(), seen: Date.now(), log: []
       };
-      sel = -1; undo = []; marking = false; group = new Set();
+      sel = -1; undo = []; redo = []; marking = false; group = new Set();
       busy = false;
       stage.classList.remove('busy');
       $('status').hidden = true;
@@ -1919,7 +2181,8 @@ function sleepierEngine() {
     let covered = 0;
     for (let k = 0; k < g.cages.length; k++) {
       const cg = g.cages[k];
-      if (!cg || !Array.isArray(cg.cells) || !cg.cells.length || !(cg.op in SYM)) return false;
+      if (!cg || !Array.isArray(cg.cells) || !cg.cells.length || typeof cg.op !== 'string' || !own(SYM, cg.op)) return false;
+      if (cg.target !== (cg.target | 0) || cg.target < 1) return false;
       for (let j = 0; j < cg.cells.length; j++) {
         const i = cg.cells[j];
         if (i !== (i | 0) || i < 0 || i >= N || seen[i]) return false;
@@ -1927,12 +2190,21 @@ function sleepierEngine() {
       }
     }
     if (covered !== N) return false;
-    if (['easiest', 'easy', 'medium', 'hard'].indexOf(g.diff) < 0) g.diff = 'medium';
+    if (DIFFS.indexOf(g.diff) < 0) g.diff = 'medium';
     g.hinted = g.hinted.filter(function (i) { return i === (i | 0) && i >= 0 && i < N; });
     g.elapsed = +g.elapsed || 0; g.hints = +g.hints || 0; g.done = !!g.done;
     if (typeof g.gid !== 'string' || !g.gid) g.gid = newId();
     if (typeof g.at !== 'string') g.at = new Date().toISOString();
-    if (!Array.isArray(g.log)) g.log = [];
+    g.log = Array.isArray(g.log) ? g.log.filter(Array.isArray) : [];
+    g.seenBefore = !!g.seenBefore;
+    /* The undo list comes back too, as far as every entry in it still makes sense. */
+    const at = function (i) { return i === (i | 0) && i >= 0 && i < N; };
+    const pair = function (o) { return Array.isArray(o) && at(o[0]) && o[1] === (o[1] | 0) && o[1] >= 0 && o[1] <= 1023; };
+    g.undo = Array.isArray(g.undo) && g.undo.every(function (r) {
+      if (!r || typeof r !== 'object') return false;
+      if (r.group) return Array.isArray(r.group) && r.group.every(pair);
+      return at(r.i) && r.v === (r.v | 0) && r.v >= 0 && r.v <= g.n && r.m === (r.m | 0) && r.m >= 0 && r.m <= 1023 && Array.isArray(r.others) && r.others.every(pair);
+    }) ? g.undo.slice(-400) : [];
     return true;
   }
 
@@ -1975,6 +2247,7 @@ function sleepierEngine() {
   $('markBtn').addEventListener('click', toggleMark);
   $('eraseBtn').addEventListener('click', erase);
   $('undoBtn').addEventListener('click', undoMove);
+  $('redoBtn').addEventListener('click', redoMove);
   $('hintBtn').addEventListener('click', hint);
   $('checkBtn').addEventListener('click', check);
   $('coachOk').addEventListener('click', hideCoach);
@@ -2041,6 +2314,7 @@ function sleepierEngine() {
     disarm();
     /* From the home screen the sheet is settings only. */
     ['restartBtn', 'newBtn', 'goHomeBtn'].forEach(function (id) { $(id).hidden = atHome(); });
+    $('goHomeNote').hidden = !game || game.done;
     openDlg($('menuDlg'));
   }
   $('menuBtn').addEventListener('click', openMenu);
@@ -2171,6 +2445,7 @@ function sleepierEngine() {
     $('shareBtn').disabled = !played.length;
     $('forgetBtn').hidden = !played.length;
     $('forgetBtn').classList.remove('armed'); $('forgetText').textContent = 'Delete recorded games';
+    $('forgetNote').hidden = !settings.send;
   }
   $('playBtn').addEventListener('click', function () { $('menuDlg').close(); drawPlay(); openDlg($('playDlg')); });
   $('optRecord').addEventListener('change', function (e) { settings.record = e.target.checked; saveSettings(); });
@@ -2212,12 +2487,73 @@ function sleepierEngine() {
     } catch (e) { toast('This browser cannot save the file'); }
   });
   $('nextBtn').addEventListener('click', function () { $('doneDlg').close(); newGame(game.n, game.diff); });
-  $('changeBtn').addEventListener('click', function () { $('doneDlg').close(); openNew(); });
+  /* Backing out of Change size on a solved board returns to the Solved sheet, not a dead board. */
+  let fromDone = false;
+  $('changeBtn').addEventListener('click', function () { $('doneDlg').close(); fromDone = true; openNew(); });
+  $('newDlg').addEventListener('close', function () {
+    const back = fromDone && !busy && game && game.done && !atHome();
+    fromDone = false;
+    if (back) openDlg($('doneDlg'));
+  });
+
+  /* ---- the walk-through: the rules on one small board, a step at a time ---- */
+  const TOUR = {
+    cages: [['3\u00d7', [0, 3]], ['2\u00f7', [1, 4]], ['3', [2]], ['3+', [5, 8]], ['1\u2212', [6, 7]]],
+    steps: [
+      { lit: [], put: {}, text: 'Fill every square with a digit. On this 3\u00d73 board, each row and each column must hold 1, 2 and 3, once each. Bigger boards work the same way: 1 to 6 on a 6\u00d76, 1 to 9 on a 9\u00d79.' },
+      { lit: [0, 3], put: {}, text: 'The thick outlines are cages. Each has a target and a sign in its corner, and the digits inside must make that target with that sign. The lit cage says 3\u00d7: its two digits multiply to 3.' },
+      { lit: [2], put: { 2: 3 }, text: 'Start with the easiest kind. A cage of one square with no sign simply holds its number, so the top right square is 3.' },
+      { lit: [0, 3], put: { 0: 1, 3: 3 }, text: 'Back to 3\u00d7. The only two digits that multiply to 3 are 1 and 3. The top row already has its 3, so the top square must be 1, and the square under it is 3.' },
+      { lit: [0, 1, 2], put: { 1: 2 }, text: 'The top row now has 1 and 3. Its last square takes whatever is missing: 2.' },
+      { lit: [1, 4], put: { 4: 1 }, text: 'That 2 sits in a 2\u00f7 cage: one digit divided by the other is 2. With 2 on top, the square below is 1. The \u2212 and \u00f7 cages always have two squares, and the order does not matter.' },
+      { lit: [5, 8], put: { 5: 2, 8: 1 }, text: 'The middle row is missing only its 2. That square is in a 3+ cage, whose digits add up to 3, so the square under it is 1.' },
+      { lit: [6, 7], put: { 6: 2, 7: 3 }, text: 'Two squares left. The first column is missing 2 and the second is missing 3. They share a 1\u2212 cage, and 3 \u2212 2 is 1, so everything agrees. Solved.' },
+      { lit: [], put: {}, text: 'To play: tap a square, then a digit. The green pencil is for jotting down what a square could be. Stuck? Hint points at the easiest next step and explains it, and the eye shows any digit that is wrong. Nothing is marked right or wrong until you ask.' }
+    ]
+  };
+  let tourAt = 0;
+  (function () {
+    const cageOfCell = new Array(9);
+    TOUR.cages.forEach(function (cg, k) { cg[1].forEach(function (i) { cageOfCell[i] = k; }); });
+    for (let i = 0; i < 9; i++) {
+      const d = document.createElement('div'), r = (i / 3) | 0, c = i % 3;
+      d.className = 'tcell' + (c === 2 ? ' lc' : cageOfCell[i] !== cageOfCell[i + 1] ? ' wr' : '') + (r === 2 ? ' lr' : cageOfCell[i] !== cageOfCell[i + 3] ? ' wb' : '');
+      const k = cageOfCell[i];
+      if (TOUR.cages[k][1][0] === i) { const t = document.createElement('span'); t.className = 'tag'; t.textContent = TOUR.cages[k][0]; d.appendChild(t); }
+      d.appendChild(document.createElement('span'));
+      $('tourBoard').appendChild(d);
+    }
+  })();
+  function drawTour() {
+    const st = TOUR.steps[tourAt], last = tourAt === TOUR.steps.length - 1, vals = {};
+    for (let q = 0; q <= tourAt; q++) Object.keys(TOUR.steps[q].put).forEach(function (i) { vals[i] = TOUR.steps[q].put[i]; });
+    Array.prototype.forEach.call($('tourBoard').children, function (d, i) {
+      d.lastChild.textContent = vals[i] || '';
+      d.classList.toggle('lit', st.lit.indexOf(i) >= 0);
+      d.classList.toggle('fresh', own(st.put, i));
+    });
+    $('tourText').textContent = st.text;
+    $('tourCount').textContent = (tourAt + 1) + ' of ' + TOUR.steps.length;
+    $('tourBack').textContent = tourAt ? 'Back' : 'Skip';
+    /* The last step offers a first puzzle, unless one is already under way. */
+    $('tourNext').textContent = !last ? 'Next' : inProgress() ? 'Done' : 'Play a 3\u00d73';
+  }
+  function openTour() { tourAt = 0; drawTour(); openDlg($('tourDlg')); }
+  $('tourBack').addEventListener('click', function () { if (tourAt) { tourAt--; drawTour(); } else $('tourDlg').close(); });
+  $('tourNext').addEventListener('click', function () {
+    if (tourAt < TOUR.steps.length - 1) { tourAt++; drawTour(); return; }
+    $('tourDlg').close();
+    if (!inProgress() && !busy) { showPlay(); newGame(3, 'easiest'); }
+  });
+  $('tourDlg').addEventListener('close', function () { if (!settings.toured) { settings.toured = true; saveSettings(); } });
+  $('homeTourBtn').addEventListener('click', openTour);
+  $('tourBtn').addEventListener('click', function () { $('menuDlg').close(); openTour(); });
 
   document.addEventListener('keydown', function (e) {
     if (!game || atHome() || document.querySelector('dialog[open]')) return;
     const k = e.key || '';
-    if ((e.metaKey || e.ctrlKey) && (k === 'z' || k === 'Z')) { e.preventDefault(); undoMove(); return; }
+    if ((e.metaKey || e.ctrlKey) && (k === 'z' || k === 'Z')) { e.preventDefault(); if (e.shiftKey) redoMove(); else undoMove(); return; }
+    if ((e.metaKey || e.ctrlKey) && (k === 'y' || k === 'Y')) { e.preventDefault(); redoMove(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const n = game.n;
     if (k >= '1' && k <= '9') { if (+k <= n) enter(+k); e.preventDefault(); return; }
@@ -2233,6 +2569,7 @@ function sleepierEngine() {
       }
       sel = r * n + c;
       paint();
+      if (cellEls[sel] && document.activeElement !== cellEls[sel] && cellsEl.contains(document.activeElement)) cellEls[sel].focus();
       e.preventDefault();
     }
   });
@@ -2245,7 +2582,7 @@ function sleepierEngine() {
       drawClock();
       if (++ticks % 10 === 0) save();
     }
-    if (atHome() && stale()) showHome();   /* the hour ran out while the home screen was up */
+    if (atHome() && stale()) showHome();   /* an untouched board's hour ran out while the home screen was up */
     lastTick = now;
   }, 500);
   document.addEventListener('visibilitychange', function () { lastTick = performance.now(); if (document.hidden) save(); else flushSend(); });
@@ -2262,10 +2599,12 @@ function sleepierEngine() {
     /* A finished board is not worth reopening. */
     if (usable(saved) && !saved.done) {
       if (typeof saved.seen !== 'number') saved.seen = Date.now();   /* saved before `seen` existed */
-      try { game = saved; mount(); } catch (e) { game = null; }   /* unreadable after all: start fresh */
+      try { game = saved; undo = saved.undo; redo = []; mount(); } catch (e) { game = null; undo = []; }   /* unreadable after all: start fresh */
     }
     drawClock();
     if (handed && game) showPlay(); else showHome();
+    /* Someone who has never played is shown the rules first. */
+    if (!settings.toured && !game && !played.length && !Object.keys(bests).length) openTour();
   }
   const hot = window.claude && window.claude.hot;
   try { if (hot && hot.snapshot) hot.snapshot(function () { return { game: game }; }); } catch (e) { /* viewer hook absent */ }
